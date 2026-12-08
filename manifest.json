@@ -1,0 +1,22 @@
+{
+  "background_color": "#111113",
+  "description": "MIDIキーボードでピアノを学べる学習ゲーム（β版）",
+  "display": "standalone",
+  "icons": [
+    {
+      "sizes": "192x192",
+      "src": "icon-192.png",
+      "type": "image/png"
+    },
+    {
+      "sizes": "512x512",
+      "src": "icon-512.png",
+      "type": "image/png"
+    }
+  ],
+  "name": "TONERA Studio",
+  "scope": ".",
+  "short_name": "TONERA Studio",
+  "start_url": ".",
+  "theme_color": "#1a191e"
+}
