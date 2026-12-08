@@ -375,7 +375,9 @@ select{background:rgba(0,0,0,.35);color:var(--ink);border:1px solid var(--line);
     <div class="jhead"><div><div class="label">SHEET MUSIC SHOP</div><div class="h-title">楽譜ショップ</div><div class="h-sub">買えるのは楽譜まで、腕前は買えない。次のグレードの曲は3割引、メインで到達すると購入額の50%を返金。</div></div><div class="chip gold" id="shopPts"></div></div>
     <div class="scroll" style="flex:1"><div class="shopgrid" id="shopGrid"></div>
       <div class="sec-title"><h2>MASTER SHOP</h2><span class="chip" id="msCond"></span></div>
-      <div class="shopgrid" id="masterGrid" style="padding-bottom:12px"></div></div>
+      <div class="shopgrid" id="masterGrid" style="padding-bottom:12px"></div>
+      <div class="sec-title"><h2>USER SHOP</h2><span class="chip" id="usCond"></span></div>
+      <div id="usBody" style="padding-bottom:12px"></div></div>
   </section>
 
   <section class="view" id="v-solfege">
@@ -619,7 +621,7 @@ const MASTER=[
 const KEY='grandjourney_v1';
 let dayOffset=+(localStorage.getItem(KEY+'_off')||0);
 const today=(o=0)=>{const d=new Date(Date.now()+(dayOffset+o)*864e5);return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')};
-const def=()=>({points:0,streak:0,last:null,lessons:{},hanon:{daily:null,bestE:null,bestT:null,ladder:{},hist:[],tempoBonus:false},owned:{},log:{},grade:0,room:0,fullBonus:{},set:{vol:.6,labels:'doremi',lat:0,midi:'',metro:true,metroVol:.5,demoVol:1,roomSel:null},profile:{name:'',handle:'',age:'',gender:'',pubAge:false,pubGender:false},medals:{got:{},s3:0},stats:null});
+const def=()=>({points:0,streak:0,last:null,lessons:{},hanon:{daily:null,bestE:null,bestT:null,ladder:{},hist:[],tempoBonus:false},owned:{},log:{},grade:0,room:0,fullBonus:{},set:{vol:.6,labels:'doremi',lat:0,midi:'',metro:true,metroVol:.5,demoVol:1,roomSel:null},profile:{name:'',handle:'',age:'',gender:'',pubAge:false,pubGender:false},medals:{got:{},s3:0},ushop:{owned:[],favs:[]},stats:null});
 let S=Object.assign(def(),JSON.parse(localStorage.getItem(KEY)||'null')||{});
 S.set=Object.assign(def().set,S.set);
 S.profile=Object.assign(def().profile,S.profile||{});
@@ -771,7 +773,7 @@ function renderShop(){$('shopPts').textContent='所持 '+fmt(S.points)+'P';
  $('masterGrid').querySelectorAll('[data-mbuy]').forEach(b=>b.onclick=()=>buyMaster(b.dataset.mbuy));
  $('masterGrid').querySelectorAll('[data-mlisten]').forEach(b=>b.onclick=()=>listenMaster(b.dataset.mlisten));
  $('masterGrid').querySelectorAll('[data-mplay]').forEach(b=>b.onclick=()=>{const l=masterLesson(MASTER.find(x=>x.id==b.dataset.mplay));if(l)openSongRoom(l);else toast('演奏データは準備中')});
- $('msCond').textContent=vis?(msOpen?'解放中 ― ノクターン最終認定済み':'ノクターンのメイン最終認定で解放'):'G4 到達で姿が見えるようになる'}
+ $('msCond').textContent=vis?(msOpen?'解放中 ― ノクターン最終認定済み':'ノクターンのメイン最終認定で解放'):'G4 到達で姿が見えるようになる';renderUShop()}
 function shopSong(it){if(it.ref){const l=LESSONS.find(x=>x.id==it.ref);if(l)return{id:it.id,title:it.title,bpm:l.bpm,meter:l.meter,notes:l.notes()}}else if(it.notes)return{id:it.id,title:it.title,bpm:it.bpm||100,meter:it.meter||4,notes:it.notes()};return null}
 function listenShop(id){const it=SHOP.find(x=>x.id==id),song=shopSong(it);if(!song){toast('試聴データは準備中');return}song.title+='（試聴）';startPlay(song,'demo',{})}
 function shopLesson(it){if(it.ref){const l=LESSONS.find(x=>x.id==it.ref);if(l)return l}const s=shopSong(it);if(!s)return null;return{id:'shop-'+it.id,g:it.g,title:it.title,meta:it.comp||'',bpm:s.bpm,meter:s.meter,notes:()=>s.notes,free:true}}
@@ -787,6 +789,123 @@ function buyMaster(id){const m=MASTER.find(x=>x.id==id);if(!m||!m.notes||S.point
  $('result').classList.add('on');$('bN').onclick=()=>$('result').classList.remove('on');
  $('bY').onclick=()=>{S.points-=m.price;S.owned[id]=m.price;save();$('result').classList.remove('on');toast(`「${m.title}」を手に入れた`);header();renderShop()}}
 function cashback(){const u=unlockedGrade();let tot=0;SHOP.forEach(it=>{if(it.main&&S.owned[it.id]>0&&it.g<=u&&!S['cb_'+it.id]){const r=Math.round(S.owned[it.id]/2);tot+=r;S['cb_'+it.id]=1}});if(tot){addPts(tot);toast(`メイン到達キャッシュバック +${tot}P`);save()}}
+/* ===================== USER SHOP ===================== */
+const USPRICE=2000;let usTab='new',usItems=null,usFollows=[],usUnclaimed=null;const usDataCache={};
+function usState(){S.ushop=S.ushop||{owned:[],favs:[]};S.ushop.owned=S.ushop.owned||[];S.ushop.favs=S.ushop.favs||[];return S.ushop}
+function usHash(evs){const s=evs.map(e=>e.t+':'+e.m).join(',');let h=0;for(let i=0;i<s.length;i++)h=(h*31+s.charCodeAt(i))|0;return ''+h}
+function usDurTxt(it){const sec=Math.round(it.dur/it.bpm*60);return sec>=60?Math.floor(sec/60)+'分'+(sec%60?' '+(sec%60)+'秒':''):sec+'秒'}
+function usRuleErr(e){console.warn('ushop',e);toast('ユーザーショップに接続できませんでした（Firestoreルールの更新が必要かもしれません）')}
+async function usFetch(){if(!fbDb){usItems=[];return}
+ try{const snap=await fbDb.collection('ushop').orderBy('createdAt','desc').limit(80).get();usItems=snap.docs.map(d=>({id:d.id,...d.data()}))}catch(e){usItems=[];usRuleErr(e)}
+ if(fbUser){try{const f=await fbDb.collection('follows').doc(fbUser.uid).get();usFollows=f.exists?(f.data().targets||[]):[]}catch(e){usFollows=[]}
+  try{const ss=await fbDb.collection('sales').where('sellerUid','==',fbUser.uid).get();usUnclaimed=ss.docs.filter(d=>!d.data().claimed).map(d=>({sid:d.id,...d.data()}))}catch(e){usUnclaimed=[]}}}
+function usVisible(){if(!usItems)return[];let a=usItems.slice();
+ if(usTab=='new')a=a.filter(i=>i.status=='on');
+ if(usTab=='pop')a=a.filter(i=>i.status=='on').sort((x,y)=>(y.sales||0)-(x.sales||0));
+ if(usTab=='follow')a=a.filter(i=>i.status=='on'&&usFollows.includes(i.sellerUid));
+ if(usTab=='fav')a=a.filter(i=>usState().favs.includes(i.id));
+ if(usTab=='mine')a=fbUser?a.filter(i=>i.sellerUid==fbUser.uid):[];
+ return a}
+function renderUShop(){const box=$('usBody');if(!box)return;const st=usState();
+ $('usCond').textContent=!fbUser?'ログインで購入・投稿ができます':S.grade>=4?'投稿できます（G4到達）':'投稿はG4到達から';
+ if(usItems===null){box.innerHTML='<div class="h-sub">読み込み中…</div>';usFetch().then(()=>{if(view=='shop')renderUShop()});return}
+ const tabs=[['new','新着'],['pop','人気'],['follow','フォロー中'],['fav','お気に入り'],['mine','自分の出品']];
+ const un=usUnclaimed&&usUnclaimed.length?usUnclaimed.reduce((a,s)=>a+(s.price||0),0):0;
+ let h='<div class="row" style="flex-wrap:wrap;gap:8px;margin-bottom:12px">'+tabs.map(t=>`<button class="ghost ${usTab==t[0]?'sel':''}" data-ustab="${t[0]}">${t[1]}</button>`).join('')+`<button class="cta" id="usPost" style="margin-left:auto">＋ 曲を投稿する</button></div>`;
+ if(un>0)h+=`<div class="glass panel" style="display:flex;align-items:center;gap:12px;margin-bottom:12px"><div style="flex:1">未受け取りの売上が <b>${fmt(un)}P</b> あります（${usUnclaimed.length}件）</div><button class="cta" id="usClaim">受け取る</button></div>`;
+ const vis=usVisible();
+ if(!vis.length)h+='<div class="h-sub">'+(usTab=='mine'?'まだ出品がありません。':usTab=='follow'?'フォロー中の投稿者の曲はまだありません。':usTab=='fav'?'お気に入りはまだありません。':'出品はまだありません。最初の1曲を投稿してみよう。')+'</div>';
+ else h+='<div class="shopgrid">'+vis.map(it=>usCard(it)).join('')+'</div>';
+ box.innerHTML=h;
+ box.querySelectorAll('[data-ustab]').forEach(b=>b.onclick=()=>{usTab=b.dataset.ustab;renderUShop()});
+ const pb=$('usPost');if(pb)pb.onclick=usPostOpen;
+ const cl=$('usClaim');if(cl)cl.onclick=usClaim;
+ box.querySelectorAll('[data-uprev]').forEach(b=>b.onclick=()=>usPreview(usItems.find(i=>i.id==b.dataset.uprev)));
+ box.querySelectorAll('[data-ubuy]').forEach(b=>b.onclick=()=>usBuyOpen(usItems.find(i=>i.id==b.dataset.ubuy)));
+ box.querySelectorAll('[data-uplay]').forEach(b=>b.onclick=()=>usPlay(usItems.find(i=>i.id==b.dataset.uplay)));
+ box.querySelectorAll('[data-ufav]').forEach(b=>b.onclick=()=>{const id=b.dataset.ufav,f=usState().favs;const j=f.indexOf(id);if(j>=0)f.splice(j,1);else f.push(id);save();renderUShop()});
+ box.querySelectorAll('[data-useller]').forEach(b=>b.onclick=()=>usSellerOpen(b.dataset.useller));
+ box.querySelectorAll('[data-ustop]').forEach(b=>b.onclick=()=>usToggleStatus(usItems.find(i=>i.id==b.dataset.ustop)));
+ box.querySelectorAll('[data-udel]').forEach(b=>b.onclick=()=>usDelete(usItems.find(i=>i.id==b.dataset.udel)));
+ box.querySelectorAll('[data-urep]').forEach(b=>b.onclick=()=>usReport(usItems.find(i=>i.id==b.dataset.urep)))}
+function usCard(it){const st=usState(),own=st.owned.includes(it.id),mine=fbUser&&it.sellerUid==fbUser.uid,fav=st.favs.includes(it.id);
+ return `<div class="glass item"><div class="row"><span class="chip gold">USER</span>${it.status!='on'?'<span class="chip">販売停止中</span>':''}<button class="ghost" data-ufav="${it.id}" style="margin-left:auto;padding:4px 10px" title="お気に入り">${fav?'♥':'♡'}</button></div>
+ <h3>${escH(it.title)}</h3><div class="comp">by <a href="javascript:void(0)" data-useller="${it.sellerUid}" style="color:var(--gold)">${escH(it.sellerName||'プレイヤー')}${it.sellerHandle?' @'+escH(it.sellerHandle):''}</a></div>
+ <div class="h-sub" style="font-size:12px">♩${it.bpm} ・ ${it.notes}音 ・ 約${usDurTxt(it)} ・ ${it.sales||0}人が購入</div>
+ <div class="row" style="margin-top:auto"><div class="price">${own||mine?'<span style="font-size:14px;color:var(--gold)">'+(mine?'自分の曲':'所有')+'</span>':fmt(USPRICE)+'<small style="font-size:12px">P</small>'}</div>
+ <button class="ghost" data-uprev="${it.id}">試聴</button>${own?`<button class="cta" data-uplay="${it.id}">練習する</button>`:mine?'':`<button class="ghost" data-ubuy="${it.id}" ${!fbUser||S.points<USPRICE?'disabled style="opacity:.4"':''}>購入</button>`}</div>
+ ${mine?`<div class="row" style="margin-top:8px"><button class="ghost" data-ustop="${it.id}">${it.status=='on'?'販売を停止':'販売を再開'}</button><button class="ghost" data-udel="${it.id}">出品を削除</button></div>`:`<div style="margin-top:6px"><a href="javascript:void(0)" data-urep="${it.id}" style="font-size:11px;color:var(--sub)">通報</a></div>`}</div>`}
+function usPreview(it){if(!it||!it.preview||!it.preview.length){toast('試聴データがありません');return}startPlay({id:'uprev-'+it.id,title:it.title+'（試聴）',bpm:it.bpm,meter:it.meter||4,notes:it.preview.map(e=>({...e}))},'demo',{})}
+async function usPlay(it){if(!it)return;let evs=usDataCache[it.id];
+ if(!evs){if(!fbDb||!fbUser){toast('ログインが必要です');return}try{const d=await fbDb.collection('ushopData').doc(it.id).get();if(!d.exists){toast('データが見つかりません');return}evs=JSON.parse(d.data().data);usDataCache[it.id]=evs}catch(e){usRuleErr(e);return}}
+ openSongRoom({id:'u-'+it.id,g:4,title:it.title,meta:(it.sellerName||'')+' のオリジナル曲',bpm:it.bpm,meter:it.meter||4,notes:()=>evs.map(e=>({...e})),free:true})}
+function usBuyOpen(it){if(!it)return;if(!fbUser){toast('購入にはログインが必要です');openAccount();return}
+ $('rBox').innerHTML=`<div class="label">USER SHOP</div><div style="font:700 22px 'Noto Sans JP';margin:10px 0">${escH(it.title)}</div><div class="h-sub">${fmt(USPRICE)}P で購入します。購入するとライブラリからいつでも練習できます。売上の${fmt(USPRICE)}Pは投稿者に届きます（受け取り操作をした時点で加算）。</div><div class="h-sub" style="margin-top:6px">所持 ${fmt(S.points)}P → ${fmt(S.points-USPRICE)}P</div><div class="mbtns"><button class="ghost" id="bN">やめる</button><button class="cta" id="bY">購入する</button></div>`;
+ $('result').classList.add('on');$('bN').onclick=()=>$('result').classList.remove('on');$('bY').onclick=()=>usDoBuy(it)}
+async function usDoBuy(it){const sid=fbUser.uid+'_'+it.id;
+ try{const ex=await fbDb.collection('sales').doc(sid).get();
+  if(!ex.exists){await fbDb.collection('sales').doc(sid).set({buyerUid:fbUser.uid,sellerUid:it.sellerUid,itemId:it.id,price:USPRICE,at:Date.now(),claimed:false});
+   try{await fbDb.collection('ushop').doc(it.id).update({sales:firebase.firestore.FieldValue.increment(1)});it.sales=(it.sales||0)+1}catch(e){}}
+ }catch(e){usRuleErr(e);return}
+ if(!usState().owned.includes(it.id)){S.points-=USPRICE;usState().owned.push(it.id)}
+ save();$('result').classList.remove('on');toast(`「${it.title}」を手に入れた`);header();renderUShop()}
+async function usClaim(){if(!usUnclaimed||!usUnclaimed.length)return;const tot=usUnclaimed.reduce((a,s)=>a+(s.price||0),0);
+ try{const batch=fbDb.batch();usUnclaimed.forEach(s=>batch.update(fbDb.collection('sales').doc(s.sid),{claimed:true}));await batch.commit()}catch(e){usRuleErr(e);return}
+ usUnclaimed=[];addPts(tot);save();toast(`売上 ${fmt(tot)}P を受け取った`);header();renderUShop()}
+function usPostOpen(){if(!fbUser){toast('投稿にはログインが必要です');openAccount();return}
+ if(S.grade<4){toast('投稿はG4到達者限定です（あと'+(4-S.grade)+'グレード）');return}
+ const recs=(S.recordings||[]).filter(r=>(r.events||[]).length>=8);
+ if(!recs.length){toast('投稿できる録音がありません。RECORDINGでフリー録音（自作曲）を録ってから投稿してください');return}
+ window._usRec=recs[0].id;
+ $('rBox').innerHTML=`<div class="label">USER SHOP ・ 投稿</div><div style="font:700 22px 'Noto Sans JP';margin:10px 0">オリジナル曲を投稿する</div>
+ <div class="h-sub">価格は一律 ${fmt(USPRICE)}P。売れると全額があなたに入ります（受け取り操作で加算）。</div>
+ <div class="label" style="margin-top:16px">録音を選ぶ</div><div class="mbtns" style="flex-direction:column;align-items:stretch;gap:8px;margin-top:8px">${recs.map(r=>`<button class="ghost" data-urec="${r.id}" style="text-align:left">${r.id==recs[0].id?'●':'○'} ${escH(r.title)}（${(r.events||[]).length}音 ・ ${r.date||''}）</button>`).join('')}</div>
+ <div class="label" style="margin-top:16px">タイトル</div><input id="usTitle" type="text" maxlength="40" value="${escH(recs[0].title)}" style="width:100%;margin-top:6px;padding:10px;border-radius:10px;background:rgba(255,255,255,.06);border:1px solid var(--line);color:var(--ink);font:inherit">
+ <label style="display:flex;gap:8px;margin-top:16px;font-size:13px;line-height:1.6"><input type="checkbox" id="usC1"> この曲は自分で作ったオリジナル曲です</label>
+ <label style="display:flex;gap:8px;margin-top:8px;font-size:13px;line-height:1.6"><input type="checkbox" id="usC2"> 既存曲のコピー・耳コピ・他人の演奏の録音ではありません</label>
+ <label style="display:flex;gap:8px;margin-top:8px;font-size:13px;line-height:1.6"><input type="checkbox" id="usC3"> 権利侵害の申告があった場合、運営の判断で出品取り下げ・売上の取り消しに応じます</label>
+ <div class="mbtns"><button class="ghost" id="bN">やめる</button><button class="cta" id="bY">投稿する</button></div>`;
+ $('result').classList.add('on');$('bN').onclick=()=>$('result').classList.remove('on');
+ $('rBox').querySelectorAll('[data-urec]').forEach(b=>b.onclick=()=>{window._usRec=+b.dataset.urec;$('rBox').querySelectorAll('[data-urec]').forEach(x=>x.textContent=x.textContent.replace(/^[●○]/,x==b?'●':'○'));const r=recs.find(x=>x.id==window._usRec);if(r)$('usTitle').value=r.title});
+ $('bY').onclick=()=>usDoPost(recs)}
+async function usDoPost(recs){const rec=recs.find(r=>r.id==window._usRec);if(!rec)return;
+ if(!($('usC1').checked&&$('usC2').checked&&$('usC3').checked)){toast('確認のチェックをすべて入れてください');return}
+ const title=$('usTitle').value.trim();if(!title){toast('タイトルを入れてください');return}
+ const evs=rec.events.map(e=>({t:Math.round(e.t*1000)/1000,m:e.m,d:Math.round((e.d||0.25)*1000)/1000,h:e.h||(e.m>=60?'R':'L')})).sort((a,b)=>a.t-b.t||a.m-b.m);
+ if(evs.length<8||evs.length>1600){toast('曲の長さが対象外です（8〜1600音）');return}
+ const dur=evs.reduce((a,e)=>Math.max(a,e.t+e.d),0);if(dur>600){toast('曲が長すぎます（600拍まで）');return}
+ const hash=usHash(evs);
+ try{const mine=await fbDb.collection('ushop').where('sellerUid','==',fbUser.uid).get();
+  if(mine.docs.some(d=>d.data().hash===hash)){toast('同じ内容の曲がすでに出品されています');return}
+  const prevN=Math.min(evs.filter(e=>e.t<rec.bpm/2).length,Math.ceil(evs.length/2));
+  const ref=fbDb.collection('ushop').doc();
+  await ref.set({sellerUid:fbUser.uid,sellerName:dispName(),sellerHandle:(S.profile&&S.profile.handle)||'',title,bpm:rec.bpm,meter:rec.meter||4,notes:evs.length,dur,preview:evs.slice(0,prevN),sales:0,status:'on',price:USPRICE,hash,createdAt:Date.now()});
+  await fbDb.collection('ushopData').doc(ref.id).set({sellerUid:fbUser.uid,data:JSON.stringify(evs)});
+ }catch(e){usRuleErr(e);return}
+ $('result').classList.remove('on');toast('投稿しました');usItems=null;usTab='mine';renderUShop()}
+async function usSellerOpen(uid){const items=(usItems||[]).filter(i=>i.sellerUid==uid);const head=items[0]||{};let pub=null;
+ if(fbDb){try{const d=await fbDb.collection('pub').doc(uid).get();if(d.exists)pub=d.data()}catch(e){}}
+ const following=usFollows.includes(uid),isMe=fbUser&&fbUser.uid==uid;
+ $('rBox').innerHTML=`<div class="label">PLAYER</div><div style="font:700 22px 'Noto Sans JP';margin:10px 0">${escH((pub&&pub.name)||head.sellerName||'プレイヤー')}${(pub&&pub.handle)||head.sellerHandle?' <span style="font-size:14px;color:var(--sub)">@'+escH((pub&&pub.handle)||head.sellerHandle)+'</span>':''}</div>
+ ${pub&&(pub.age||pub.gender)?`<div class="h-sub">${pub.age?pub.age+' ':''}${pub.gender||''}</div>`:''}
+ ${isMe?'<div class="h-sub">自分です</div>':`<div class="mbtns" style="justify-content:flex-start"><button class="${following?'ghost':'cta'}" id="usFollow">${following?'フォロー中（解除）':'＋ フォローする'}</button></div><div class="h-sub" style="font-size:11px">フォローは相手に通知されません</div>`}
+ <div class="label" style="margin-top:16px">出品中の曲</div>${items.filter(i=>i.status=='on').map(i=>`<div class="row" style="margin-top:8px"><span style="flex:1">${escH(i.title)}</span><button class="ghost" data-uprev2="${i.id}">試聴</button></div>`).join('')||'<div class="h-sub">ありません</div>'}
+ <div class="mbtns"><button class="ghost" id="bN">閉じる</button></div>`;
+ $('result').classList.add('on');$('bN').onclick=()=>$('result').classList.remove('on');
+ const fb=$('usFollow');if(fb)fb.onclick=async()=>{if(!fbUser){toast('ログインが必要です');return}
+  const j=usFollows.indexOf(uid);if(j>=0)usFollows.splice(j,1);else usFollows.push(uid);
+  try{await fbDb.collection('follows').doc(fbUser.uid).set({targets:usFollows})}catch(e){usRuleErr(e);return}
+  $('result').classList.remove('on');toast(j>=0?'フォローを外した':'フォローした');if(view=='shop')renderUShop()};
+ $('rBox').querySelectorAll('[data-uprev2]').forEach(b=>b.onclick=()=>usPreview(usItems.find(i=>i.id==b.dataset.uprev2)))}
+async function usToggleStatus(it){if(!it)return;const ns=it.status=='on'?'off':'on';
+ try{await fbDb.collection('ushop').doc(it.id).update({status:ns});it.status=ns;toast(ns=='on'?'販売を再開した':'販売を停止した');renderUShop()}catch(e){usRuleErr(e)}}
+async function usDelete(it){if(!it)return;
+ $('rBox').innerHTML=`<div class="label">USER SHOP</div><div style="font:700 20px 'Noto Sans JP';margin:10px 0">「${escH(it.title)}」の出品を削除しますか</div><div class="h-sub">新しい購入はできなくなります。すでに購入した人のライブラリには残ります。</div><div class="mbtns"><button class="ghost" id="bN">やめる</button><button class="cta" id="bY">削除する</button></div>`;
+ $('result').classList.add('on');$('bN').onclick=()=>$('result').classList.remove('on');
+ $('bY').onclick=async()=>{try{await fbDb.collection('ushop').doc(it.id).delete();usItems=usItems.filter(i=>i.id!=it.id);$('result').classList.remove('on');toast('削除した');renderUShop()}catch(e){usRuleErr(e)}}}
+async function usReport(it){if(!it)return;if(!fbUser){toast('通報にはログインが必要です');openAccount();return}
+ try{await fbDb.collection('reports').add({itemId:it.id,sellerUid:it.sellerUid,reporter:fbUser.uid,at:Date.now()});toast('通報しました。運営が確認します')}catch(e){usRuleErr(e)}}
+
 function renderRecords(){const days=Object.keys(S.log),tot=days.reduce((a,d)=>a+S.log[d].ms,0),n=days.reduce((a,d)=>a+S.log[d].n,0);
  $('kpis').innerHTML=[['STREAK',S.streak,'日'],['TOTAL PLAYS',n,'回'],['TOTAL TIME',Math.round(tot/60000),'分'],['MASTERED',LESSONS.filter(l=>L(l.id).mastered).length,'/ '+LESSONS.length]].map(k=>`<div class="glass kpi"><div class="label">${k[0]}</div><b>${k[1]}<small>${k[2]}</small></b></div>`).join('');
  const c=$('act'),r=devicePixelRatio,w=c.clientWidth,h=c.clientHeight;c.width=w*r;c.height=h*r;const x=c.getContext('2d');x.scale(r,r);const vals=[];for(let i=13;i>=0;i--){const d=today(-i);vals.push([d.slice(5),Math.round((S.log[d]?.ms||0)/60000)])}
