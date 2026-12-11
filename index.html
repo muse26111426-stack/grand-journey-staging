@@ -852,8 +852,10 @@ function usBuyOpen(it){if(!it)return;if(!fbUser){toast('購入にはログイン
 async function usDoBuy(it){const sid=fbUser.uid+'_'+it.id;let already=false;
  try{const ex=await fbDb.collection('sales').doc(sid).get();already=ex.exists;
   if(!already){if(S.points<USPRICE){toast('ポイントが足りません');return}
-   await fbDb.collection('sales').doc(sid).set({buyerUid:fbUser.uid,sellerUid:it.sellerUid,itemId:it.id,price:USPRICE,at:Date.now(),claimed:false});
-   try{await fbDb.collection('ushop').doc(it.id).update({sales:firebase.firestore.FieldValue.increment(1)});it.sales=(it.sales||0)+1}catch(e){}}
+   const batch=fbDb.batch();
+   batch.set(fbDb.collection('sales').doc(sid),{buyerUid:fbUser.uid,sellerUid:it.sellerUid,itemId:it.id,price:USPRICE,at:Date.now(),claimed:false});
+   batch.update(fbDb.collection('ushop').doc(it.id),{sales:firebase.firestore.FieldValue.increment(1)});
+   await batch.commit();it.sales=(it.sales||0)+1}
  }catch(e){usRuleErr(e);return}
  if(!usState().owned.includes(it.id)){if(!already)S.points-=USPRICE;usState().owned.push(it.id)}
  save();$('result').classList.remove('on');toast(`「${it.title}」を手に入れた`);header();renderUShop()}
