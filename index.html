@@ -800,7 +800,12 @@ function usRuleErr(e){console.warn('ushop',e);toast('ユーザーショップに
 async function usFetch(){if(!fbDb){usItems=[];return}
  try{const snap=await fbDb.collection('ushop').orderBy('createdAt','desc').limit(80).get();usItems=snap.docs.map(d=>({id:d.id,...d.data()}))}catch(e){usItems=[];usRuleErr(e)}
  if(fbUser){try{const f=await fbDb.collection('follows').doc(fbUser.uid).get();usFollows=f.exists?(f.data().targets||[]):[]}catch(e){usFollows=[]}
-  try{const ss=await fbDb.collection('sales').where('sellerUid','==',fbUser.uid).get();usUnclaimed=ss.docs.filter(d=>!d.data().claimed).map(d=>({sid:d.id,...d.data()}))}catch(e){usUnclaimed=[]}}}
+  try{const ss=await fbDb.collection('sales').where('sellerUid','==',fbUser.uid).get();usUnclaimed=ss.docs.filter(d=>!d.data().claimed).map(d=>({sid:d.id,...d.data()}))}catch(e){usUnclaimed=[]}
+  try{const have=new Set(usItems.map(i=>i.id));
+   const mine=await fbDb.collection('ushop').where('sellerUid','==',fbUser.uid).get();
+   mine.docs.forEach(d=>{if(!have.has(d.id)){usItems.push({id:d.id,...d.data()});have.add(d.id)}});
+   for(const id of usState().owned){if(!have.has(id)){const d=await fbDb.collection('ushop').doc(id).get();if(d.exists){usItems.push({id:d.id,...d.data()});have.add(id)}}}
+  }catch(e){}}}
 function usVisible(){if(!usItems)return[];let a=usItems.slice();
  if(usTab=='new')a=a.filter(i=>i.status=='on');
  if(usTab=='pop')a=a.filter(i=>i.status=='on').sort((x,y)=>(y.sales||0)-(x.sales||0));
@@ -844,19 +849,20 @@ async function usPlay(it){if(!it)return;let evs=usDataCache[it.id];
 function usBuyOpen(it){if(!it)return;if(!fbUser){toast('購入にはログインが必要です');openAccount();return}
  $('rBox').innerHTML=`<div class="label">USER SHOP</div><div style="font:700 22px 'Noto Sans JP';margin:10px 0">${escH(it.title)}</div><div class="h-sub">${fmt(USPRICE)}P で購入します。購入するとライブラリからいつでも練習できます。売上の${fmt(USPRICE)}Pは投稿者に届きます（受け取り操作をした時点で加算）。</div><div class="h-sub" style="margin-top:6px">所持 ${fmt(S.points)}P → ${fmt(S.points-USPRICE)}P</div><div class="mbtns"><button class="ghost" id="bN">やめる</button><button class="cta" id="bY">購入する</button></div>`;
  $('result').classList.add('on');$('bN').onclick=()=>$('result').classList.remove('on');$('bY').onclick=()=>usDoBuy(it)}
-async function usDoBuy(it){const sid=fbUser.uid+'_'+it.id;
- try{const ex=await fbDb.collection('sales').doc(sid).get();
-  if(!ex.exists){await fbDb.collection('sales').doc(sid).set({buyerUid:fbUser.uid,sellerUid:it.sellerUid,itemId:it.id,price:USPRICE,at:Date.now(),claimed:false});
+async function usDoBuy(it){const sid=fbUser.uid+'_'+it.id;let already=false;
+ try{const ex=await fbDb.collection('sales').doc(sid).get();already=ex.exists;
+  if(!already){if(S.points<USPRICE){toast('ポイントが足りません');return}
+   await fbDb.collection('sales').doc(sid).set({buyerUid:fbUser.uid,sellerUid:it.sellerUid,itemId:it.id,price:USPRICE,at:Date.now(),claimed:false});
    try{await fbDb.collection('ushop').doc(it.id).update({sales:firebase.firestore.FieldValue.increment(1)});it.sales=(it.sales||0)+1}catch(e){}}
  }catch(e){usRuleErr(e);return}
- if(!usState().owned.includes(it.id)){S.points-=USPRICE;usState().owned.push(it.id)}
+ if(!usState().owned.includes(it.id)){if(!already)S.points-=USPRICE;usState().owned.push(it.id)}
  save();$('result').classList.remove('on');toast(`「${it.title}」を手に入れた`);header();renderUShop()}
 async function usClaim(){if(!usUnclaimed||!usUnclaimed.length)return;const tot=usUnclaimed.reduce((a,s)=>a+(s.price||0),0);
  try{const batch=fbDb.batch();usUnclaimed.forEach(s=>batch.update(fbDb.collection('sales').doc(s.sid),{claimed:true}));await batch.commit()}catch(e){usRuleErr(e);return}
  usUnclaimed=[];addPts(tot);save();toast(`売上 ${fmt(tot)}P を受け取った`);header();renderUShop()}
 function usPostOpen(){if(!fbUser){toast('投稿にはログインが必要です');openAccount();return}
  if(S.grade<4){toast('投稿はG4到達者限定です（あと'+(4-S.grade)+'グレード）');return}
- const recs=(S.recordings||[]).filter(r=>(r.events||[]).length>=8);
+ const recs=(S.recordings||[]).filter(r=>r.kind=='free'&&(r.events||[]).length>=8);
  if(!recs.length){toast('投稿できる録音がありません。RECORDINGでフリー録音（自作曲）を録ってから投稿してください');return}
  window._usRec=recs[0].id;
  $('rBox').innerHTML=`<div class="label">USER SHOP ・ 投稿</div><div style="font:700 22px 'Noto Sans JP';margin:10px 0">オリジナル曲を投稿する</div>
